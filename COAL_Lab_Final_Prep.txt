@@ -1,0 +1,3276 @@
+=====================================================================
+   COAL LAB (EL-2003) - FINAL PREP FILE  |  MASM + Irvine32
+   Lab 1-11 tasks solved + Fall-24 past papers solved + expected Qs
+=====================================================================
+Har program alag hai. Template har jagah same:
+    INCLUDE Irvine32.inc
+    .data ... .code
+    main PROC ... exit
+    main ENDP
+    END main
+(Ek waqt me ek hi program project me rakho, warna "main" duplicate error.)
+
+---------------------------------------------------------------------
+ QUICK CHEAT SHEET (viva + exam ke liye)
+---------------------------------------------------------------------
+Irvine32 procs:
+  WriteString  EDX = OFFSET string (null terminated)
+  WriteInt     EAX signed (+/- sign ke sath)   WriteDec EAX unsigned
+  WriteHex     EAX hex                         WriteBin EAX binary
+  WriteChar    AL                              Crlf     new line
+  ReadInt      -> EAX (signed)                 ReadDec  -> EAX
+  ReadChar     -> AL (echo nahi karta)         ReadString EDX=buffer,
+               ECX=SIZEOF buffer, return EAX = chars count
+  DumpRegs     sab registers + flags           DumpMem ESI=addr,
+               ECX=count, EBX=TYPE
+  SetTextColor EAX = color + (bg*16)  (red=4 green=2 yellow=14 white=15)
+  Delay        EAX = milliseconds              WaitMsg "press any key"
+  GetMSeconds  -> EAX (ms since midnight)      Str_length -> EAX
+  Randomize / RandomRange(EAX=range) -> EAX
+
+Operators: OFFSET, TYPE (bytes per element), LENGTHOF (elements),
+           SIZEOF (= LENGTHOF*TYPE), PTR (BYTE PTR / WORD PTR / DWORD PTR)
+
+Flags: CF = unsigned overflow/borrow, OF = signed overflow,
+       SF = result ka MSB, ZF = result zero, PF = even # of 1s (low byte)
+Jumps: unsigned -> JA JAE JB JBE | signed -> JG JGE JL JLE
+       JE/JZ  JNE/JNZ  JC JNC  JO JS  JCXZ/JECXZ
+MOV rules: dono operand same size, mem-to-mem nahi, immediate dest nahi,
+           EIP dest nahi, CS dest nahi. Chhota->bara: MOVZX (unsigned),
+           MOVSX (signed).
+MUL r/m32 -> EDX:EAX | DIV r/m32 : EDX:EAX / src -> EAX=quot, EDX=rem
+  (DIV se pehle EDX=0 ; IDIV se pehle CDQ)  8-bit: AX/src -> AL quot, AH rem
+Shifts: SHL/SAL (x2), SHR (unsigned /2), SAR (signed /2), ROL ROR RCL RCR
+        SHLD/SHRD dest, src, count
+Stack: PUSH/POP (16/32 bit only), ESP 4 se ghatta/barhta, LIFO.
+       CALL -> return addr push, RET -> pop. RET n -> n bytes params clean.
+Stack params frame:  push ebp / mov ebp,esp  -> [ebp+8]=last pushed param
+       (first param jo sab se aakhir me push hua) ... pop ebp / ret n
+       Local var: sub esp,4 -> [ebp-4]   OR  ENTER 4,0 ... LEAVE
+String instr: MOVSB/W/D (ESI->EDI), CMPSB (cmp [ESI],[EDI]), SCASB (cmp AL,[EDI]),
+       STOSB ([EDI]=AL), LODSB (AL=[ESI]). CLD = forward. REP, REPE, REPNE (ECX counter)
+Row-major 2D: addr = base + (row*RowSize) + col*TYPE
+
+=====================================================================
+                              LAB 01
+=====================================================================
+Task 1-2: Visual Studio install, Empty C++ project -> Build Dependencies ->
+  Build Customizations -> masm tick. Properties: Linker > General >
+  Additional Library Dirs = C:\Irvine ; Linker > Input > add irvine32.lib ;
+  Microsoft Macro Assembler > Include Paths = C:\Irvine ; Linker > System >
+  SubSystem = Console. .asm file add karo.
+
+Task 3: line 6 ki value change:
+INCLUDE Irvine32.inc
+.code
+main PROC
+    mov eax, 8500h
+    call DumpRegs          ; EAX=00008500
+    exit
+main ENDP
+END main
+
+Task 4: Debug (F10 step) - register values har line ke baad:
+  mov eax,47h   EAX=47h
+  mov ebx,39h   EBX=39h
+  mov ecx,60h   ECX=60h
+  add eax,ebx   EAX=80h
+  add eax,ecx   EAX=E0h
+  mov ebx,85h   EBX=85h
+  mov ecx,64h   ECX=64h
+  add eax,ebx   EAX=165h
+  add eax,ecx   EAX=1C9h   (final: EAX=1C9h EBX=85h ECX=64h)
+
+=====================================================================
+                              LAB 02
+=====================================================================
+Suffix yaad rakho: h=hex, b=binary, o/q=octal, d=decimal (default decimal).
+Hex jo letter se start ho uske aage 0 lagao (0Ah, 0Fh, 0D83h).
+
+---- Task 1 ----
+INCLUDE Irvine32.inc
+.code
+main PROC
+    ; (a) 47+39+60+85+64+54o-0Ah = 329 = 149h
+    mov eax, 47
+    add eax, 39
+    add eax, 60
+    add eax, 85
+    add eax, 64
+    add eax, 54o
+    sub eax, 0Ah
+    call DumpRegs          ; EAX = 00000149
+
+    ; (b) 30-9+186-150 = 57 = 39h
+    mov eax, 30
+    sub eax, 9
+    add eax, 186
+    sub eax, 150
+    call DumpRegs          ; EAX = 00000039
+
+    ; (c) 101110b+50Ah+6710d+1010001b+0Fh = 8142 = 1FCEh
+    mov eax, 101110b
+    add eax, 50Ah
+    add eax, 6710d
+    add eax, 1010001b
+    add eax, 0Fh
+    call DumpRegs          ; EAX = 00001FCE
+
+    ; (d) 10001101b-0D83h+385+10+1111101b-0Eh+0Fh = -2797 = FFFFF513h
+    mov eax, 10001101b
+    sub eax, 0D83h
+    add eax, 385
+    add eax, 10
+    add eax, 1111101b
+    sub eax, 0Eh
+    add eax, 0Fh
+    call DumpRegs          ; EAX = FFFFF513
+
+    ; (e) 101b-9+1A4h-569  (569o invalid hai, 9 octal digit nahi, isliye decimal liya)
+    mov eax, 101b
+    sub eax, 9
+    add eax, 1A4h
+    sub eax, 569
+    call DumpRegs          ; EAX = FFFFFF67 (-153)
+    exit
+main ENDP
+END main
+
+---- Task 2 ---- (initial eax=10, ebx=20, ecx=5 ; order me compute)
+INCLUDE Irvine32.inc
+.code
+main PROC
+    mov eax, 10
+    mov ebx, 20
+    mov ecx, 5
+    ; edx = eax + 1 + ebx - ecx + 0Ah - 65o + 73d
+    mov edx, eax
+    add edx, 1
+    add edx, ebx
+    sub edx, ecx
+    add edx, 0Ah
+    sub edx, 65o
+    add edx, 73d           ; EDX = 38h
+    ; eax = 5ADh - ebx + 65o + 65d - 11110111b + 150
+    mov eax, 5ADh
+    sub eax, ebx
+    add eax, 65o
+    add eax, 65d
+    sub eax, 11110111b
+    add eax, 150           ; EAX = 5AEh
+    ; ebx = 5ADh - eax + 65d + 73o - 11100101b + 7Bh
+    mov esi, ebx           ; (not needed, just safe)
+    mov ebx, 5ADh
+    sub ebx, eax
+    add ebx, 65d
+    add ebx, 73o
+    sub ebx, 11100101b
+    add ebx, 7Bh           ; EBX = 11h
+    ; ecx = 110010101101b + 45h - 73o + ebx - ecx + 1
+    mov edi, 110010101101b
+    add edi, 45h
+    sub edi, 73o
+    add edi, ebx
+    sub edi, ecx
+    add edi, 1
+    mov ecx, edi           ; ECX = CC4h
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- Error: "ADD EBX,5" galat register hai (EBX me garbage + 5,
+EAX me add hi nahi hua) aur "SUB EAX,20." me dot extra hai.
+Galat result: EAX = 100+25-10-20 = 95. Intended: 100+25-10+5-20 = 100.
+Corrected:
+INCLUDE Irvine32.inc
+.code
+main PROC
+    mov eax, 100
+    add eax, 25
+    sub eax, 10
+    add eax, 5             ; fixed (EBX -> EAX)
+    sub eax, 20
+    call DumpRegs          ; EAX = 00000064 (100)
+    exit
+main ENDP
+END main
+(Breakpoint: line pe F9, run F5, phir F10 se single-step, Registers window dekho.)
+
+=====================================================================
+                              LAB 03
+=====================================================================
+INCLUDE Irvine32.inc
+.data
+    val1   SWORD ?                    ; T1 uninitialized 16-bit signed
+    val2   SBYTE -11                  ; T1
+    val3   SDWORD -2147483648         ; T2 smallest 32-bit signed
+    uVar   WORD 10, 20, 30            ; T3 three initializers
+    color  BYTE "Blue", 0             ; T4 null-terminated string
+    A WORD 12
+    B WORD 2
+    C1 WORD 13                        ; (C naam reserved ho sakta hai, isliye C1)
+    D WORD 8
+    E WORD 14
+    ; T5 values
+    aVal DWORD 11h                    ; (a,b,d naam A,B,D se clash karte,
+    bVal DWORD 10h                    ;  MASM case-insensitive hai)
+    cVal DWORD 30h
+    dVal DWORD 40h
+    ; T6 binary 8-bit
+    a8 BYTE 00010001b                 ; 11h
+    b8 BYTE 00010000b                 ; 10h
+    c8 BYTE 00110000b                 ; 30h
+    d8 BYTE 01000000b                 ; 40h
+    wArray  WORD 100h, 200h, 300h     ; T7
+    dArray  DWORD 50 DUP(?)           ; T8
+    strTest BYTE 500 DUP("TEST"), 0   ; T9
+    bArray  BYTE 20 DUP(0)            ; T10 (sab 0 se initialize)
+.code
+main PROC
+    ; T5: ebx = {(a+b) - (a-b) + c} + d  = (21h - 1h + 30h) + 40h = 90h
+    mov eax, aVal
+    add eax, bVal          ; a+b
+    mov ecx, aVal
+    sub ecx, bVal          ; a-b
+    sub eax, ecx
+    add eax, cVal
+    add eax, dVal
+    mov ebx, eax           ; EBX = 90h
+    call DumpRegs
+
+    ; T6: same equation with 8-bit binary data
+    mov al, a8
+    add al, b8
+    mov cl, a8
+    sub cl, b8
+    sub al, cl
+    add al, c8
+    add al, d8
+    movzx ebx, al          ; EBX = 90h
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+=====================================================================
+                              LAB 04
+=====================================================================
+---- Task 1 (errors) ----
+MOV AX 3d      -> comma missing:  MOV AX, 3d
+MOV 23, AX     -> immediate destination nahi ho sakta
+MOV CX, CH     -> size mismatch (16-bit vs 8-bit)
+MOVE AX, 1h    -> MOVE koi instruction nahi, MOV hai
+ADD 2, CX      -> immediate destination nahi ho sakta
+ADD 3, 6       -> dono immediate, destination register/memory hona chahiye
+INC AX, 2      -> INC sirf 1 operand leta hai (ADD AX,2 use karo)
+
+---- Task 2-6 (ek program) ----
+INCLUDE Irvine32.inc
+.data
+    varB BYTE  +10
+    varW WORD  -150
+    varD DWORD 600
+    Va1 DWORD 25h          ; task ka Val1 (naam badla kyun ke T6 ka val1 clash karta)
+    Va2 BYTE  36o          ; Val2
+    Va3 WORD  20d          ; Val3
+    numA WORD 0FF10h
+    numB WORD 0E10Bh
+    val1 BYTE  10h
+    val2 WORD  8000h
+    val3 DWORD 0FFFFh
+    val4 WORD  7FFFh
+.code
+main PROC
+    ; T2: name "MUHAMMAD" ke pehle 3 letters
+    mov al, 'M'            ; 4Dh
+    mov bl, 'U'            ; 55h
+    mov cl, 'H'            ; 48h
+    ; (ek hi register me) EAX = 0048554Dh
+    mov eax, 0
+    mov al, 'H'
+    shl eax, 8
+    mov al, 'U'
+    shl eax, 8
+    mov al, 'M'
+    call DumpRegs
+
+    ; T3: move to EAX, EBX, ECX
+    movsx eax, varB        ; 0000000A
+    movsx ebx, varW        ; FFFFFF6A (-150)
+    mov   ecx, varD        ; 00000258
+    call DumpRegs
+
+    ; T4.1: EAX = 89 + 75Fh - 46o - 28 + 1101b = 1923 = 783h
+    mov eax, 89
+    add eax, 75Fh
+    sub eax, 46o
+    sub eax, 28
+    add eax, 1101b
+    call DumpRegs
+
+    ; T4.2: EAX = Val1 + Val2 - 654h + Val3 = -1533 = FFFFFA03h
+    mov eax, Va1
+    movzx ebx, Va2
+    add eax, ebx
+    sub eax, 654h
+    movzx ebx, Va3
+    add eax, ebx
+    call DumpRegs
+
+    ; T5: swap A and B
+    mov ax, numA
+    xchg ax, numB
+    mov numA, ax           ; numA=E10Bh, numB=FF10h
+
+    ; T6 (i) increment val2
+    inc val2               ; 8001h
+    ; T6 (ii) subtract val3 from EAX
+    sub eax, val3
+    ; T6 (iii) subtract val4 from val2 (mem-mem nahi, register use)
+    mov ax, val4
+    sub val2, ax
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+=====================================================================
+                              LAB 05
+=====================================================================
+---- Task 1 ----
+val1 SDWORD 8000 ; add val1,1 -> 8001. CF = 0 (unsigned carry nahi), SF = 0 (positive)
+
+---- Task 2 ----
+mov ax,7FF0h
+add al,10h   ; AL=F0+10=100h -> AL=00 : CF=1 SF=0 ZF=1 OF=0
+add ah,1     ; AH=7F+1=80h        : CF=0 SF=1 ZF=0 OF=1 (+127+1 signed overflow)
+add ax,2     ; AX=8000+2=8002h    : CF=0 SF=1 ZF=0 OF=0
+
+---- Task 1+2 program ----
+INCLUDE Irvine32.inc
+.data
+    val1 SDWORD 8000
+.code
+main PROC
+    add val1, 1
+    call DumpRegs          ; CF=0 SF=0
+    mov ax, 7FF0h
+    add al, 10h
+    call DumpRegs
+    add ah, 1
+    call DumpRegs
+    add ax, 2
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- sort 61,43,11,52,25 -> 11,25,43,52,61 (no loop)
+INCLUDE Irvine32.inc
+.data
+    arr    BYTE 61, 43, 11, 52, 25
+    sorted BYTE 5 DUP(?)
+.code
+main PROC
+    mov al, arr+2          ; 11
+    mov sorted+0, al
+    mov al, arr+4          ; 25
+    mov sorted+1, al
+    mov al, arr+1          ; 43
+    mov sorted+2, al
+    mov al, arr+3          ; 52
+    mov sorted+3, al
+    mov al, arr+0          ; 61
+    mov sorted+4, al
+    mov esi, OFFSET sorted
+    mov ecx, LENGTHOF sorted
+    mov ebx, TYPE sorted
+    call DumpMem
+    exit
+main ENDP
+END main
+; WORD hota: arr WORD ..., register AX, offsets x2 -> arr+4, arr+8, arr+2, arr+6, arr+0
+;            sorted+0, +2, +4, +6, +8
+; DWORD hota: register EAX, offsets x4 -> arr+8, arr+16, arr+4, arr+12, arr+0
+;            sorted+0, +4, +8, +12, +16
+
+---- Task 4 ---- SUM1/2/3
+INCLUDE Irvine32.inc
+.data
+    arrayB BYTE  10, 20, 30
+    arrayW WORD  150, 250, 350
+    arrayD DWORD 600, 1200, 1800
+    SUM1 DWORD ?
+    SUM2 DWORD ?
+    SUM3 DWORD ?
+.code
+main PROC
+    movzx eax, arrayB
+    movzx ebx, arrayW
+    add eax, ebx
+    add eax, arrayD
+    mov SUM1, eax          ; 760
+
+    movzx eax, arrayB+1
+    movzx ebx, arrayW+2
+    add eax, ebx
+    add eax, arrayD+4
+    mov SUM2, eax          ; 1470
+
+    movzx eax, arrayB+2
+    movzx ebx, arrayW+4
+    add eax, ebx
+    add eax, arrayD+8
+    mov SUM3, eax          ; 2180
+
+    mov eax, SUM1
+    call WriteDec
+    call Crlf
+    mov eax, SUM2
+    call WriteDec
+    call Crlf
+    mov eax, SUM3
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 5 ---- reverse copy with ESI/EDI
+INCLUDE Irvine32.inc
+.data
+    array1 BYTE 10, 20, 30, 40
+    array2 BYTE 4 DUP(?)
+.code
+main PROC
+    mov esi, OFFSET array1
+    mov edi, OFFSET array2 + 3     ; last element
+    mov al, [esi]
+    mov [edi], al
+    inc esi
+    dec edi
+    mov al, [esi]
+    mov [edi], al
+    inc esi
+    dec edi
+    mov al, [esi]
+    mov [edi], al
+    inc esi
+    dec edi
+    mov al, [esi]
+    mov [edi], al                  ; array2 = 40,30,20,10
+    mov esi, OFFSET array2
+    mov ecx, LENGTHOF array2
+    mov ebx, TYPE array2
+    call DumpMem
+    exit
+main ENDP
+END main
+
+---- Task 6 ---- subtract array of 5 doublewords (indirect operands)
+INCLUDE Irvine32.inc
+.data
+    arrD   DWORD 1000, 100, 200, 50, 25
+    result DWORD ?
+.code
+main PROC
+    mov esi, OFFSET arrD
+    mov eax, [esi]         ; 1000
+    add esi, 4
+    sub eax, [esi]
+    add esi, 4
+    sub eax, [esi]
+    add esi, 4
+    sub eax, [esi]
+    add esi, 4
+    sub eax, [esi]
+    mov result, eax        ; 625
+    call WriteInt
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 7 ---- first + last using scale factor
+INCLUDE Irvine32.inc
+.data
+    arrayB BYTE  60, 70, 80
+    arrayW WORD  150, 250, 350
+    arrayD DWORD 600, 1200, 1800
+.code
+main PROC
+    mov esi, 0
+    movzx eax, arrayB[esi*TYPE arrayB]
+    mov esi, LENGTHOF arrayB - 1
+    movzx ebx, arrayB[esi*TYPE arrayB]
+    add eax, ebx           ; EAX = 140
+
+    mov esi, 0
+    movzx ebx, arrayW[esi*TYPE arrayW]
+    mov esi, LENGTHOF arrayW - 1
+    movzx ecx, arrayW[esi*TYPE arrayW]
+    add ebx, ecx           ; EBX = 500
+
+    mov esi, 0
+    mov ecx, arrayD[esi*TYPE arrayD]
+    mov esi, LENGTHOF arrayD - 1
+    add ecx, arrayD[esi*TYPE arrayD]   ; ECX = 2400
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+---- Task 8 ----
+INCLUDE Irvine32.inc
+SecondsInDay = 24 * 60 * 60     ; 86400
+.code
+main PROC
+    mov eax, SecondsInDay
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+=====================================================================
+                              LAB 06
+=====================================================================
+---- Task 1 ---- copy null-terminated string with loop + indexed addressing
+INCLUDE Irvine32.inc
+.data
+    source BYTE "This is the source string", 0
+    target BYTE SIZEOF source DUP(0)
+.code
+main PROC
+    mov esi, 0
+    mov ecx, SIZEOF source         ; null bhi copy hoga
+L1:
+    mov al, source[esi]
+    mov target[esi], al
+    inc esi
+    loop L1
+    mov edx, OFFSET target
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 2 ---- ReadString, print backwards, ReadChar, Dec/Hex/Bin
+INCLUDE Irvine32.inc
+.data
+    buffer BYTE 30 DUP(0)
+    msg1 BYTE "Enter a word: ", 0
+    msg2 BYTE "Reversed: ", 0
+    msg3 BYTE "Press any key", 0
+.code
+main PROC
+    mov edx, OFFSET msg1
+    call WriteString
+    mov edx, OFFSET buffer
+    mov ecx, SIZEOF buffer
+    call ReadString                ; EAX = char count
+    mov ecx, eax                   ; loop counter
+    mov esi, OFFSET buffer
+    add esi, eax
+    dec esi                        ; last char
+    mov edx, OFFSET msg2
+    call WriteString
+L1:
+    mov al, [esi]
+    call WriteChar
+    dec esi
+    loop L1
+    call Crlf
+
+    mov edx, OFFSET msg3
+    call WriteString
+    call Crlf
+    call ReadChar                  ; AL = key
+    movzx eax, al                  ; upper bits clear
+    call WriteDec
+    call Crlf
+    call WriteHex
+    call Crlf
+    call WriteBin
+    call Crlf
+    exit
+main ENDP
+END main
+(Note: agar word empty ho to ECX=0 aur LOOP 4 billion baar chalega - jecxz se bacha sakte ho.)
+
+---- Task 3 ---- running sum
+INCLUDE Irvine32.inc
+.data
+    sales   DWORD 5, 3, 8, 2, 7, 4
+    running DWORD LENGTHOF sales DUP(?)
+.code
+main PROC
+    mov esi, 0
+    mov eax, 0
+    mov ecx, LENGTHOF sales
+L1:
+    add eax, sales[esi*TYPE sales]
+    mov running[esi*TYPE running], eax
+    inc esi
+    loop L1
+    ; display sales
+    mov esi, 0
+    mov ecx, LENGTHOF sales
+L2:
+    mov eax, sales[esi*TYPE sales]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    inc esi
+    loop L2
+    call Crlf
+    ; display running  -> 5 8 16 18 25 29
+    mov esi, 0
+    mov ecx, LENGTHOF running
+L3:
+    mov eax, running[esi*TYPE running]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    inc esi
+    loop L3
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 4 ---- TYPE/LENGTHOF/SIZEOF + swap first/last + DumpMem
+INCLUDE Irvine32.inc
+.data
+    scores WORD 1000h, 2000h, 3000h, 4000h, 5000h
+    codes  BYTE 8 DUP(?)
+.code
+main PROC
+    mov eax, TYPE scores           ; 2
+    call WriteDec
+    call Crlf
+    mov eax, LENGTHOF scores       ; 5
+    call WriteDec
+    call Crlf
+    mov eax, SIZEOF scores         ; 10
+    call WriteDec
+    call Crlf
+    mov eax, TYPE codes            ; 1
+    call WriteDec
+    call Crlf
+    mov eax, LENGTHOF codes        ; 8
+    call WriteDec
+    call Crlf
+    mov eax, SIZEOF codes          ; 8
+    call WriteDec
+    call Crlf
+
+    mov esi, OFFSET scores
+    mov ecx, LENGTHOF scores
+    mov ebx, TYPE scores
+    call DumpMem                   ; before
+
+    mov edi, (LENGTHOF scores - 1) * TYPE scores   ; last index offset = 8
+    mov ax, scores                 ; first
+    mov bx, scores[edi]            ; last
+    mov scores, bx
+    mov scores[edi], ax
+
+    mov esi, OFFSET scores
+    mov ecx, LENGTHOF scores
+    mov ebx, TYPE scores
+    call DumpMem                   ; after: 5000 2000 3000 4000 1000
+    exit
+main ENDP
+END main
+
+---- Task 5 ---- traffic light with JMP only (order Yellow, Red, Green)
+INCLUDE Irvine32.inc
+.data
+    sRed    BYTE "Red", 0
+    sGreen  BYTE "Green", 0
+    sYellow BYTE "Yellow", 0
+.code
+main PROC
+    call WaitMsg
+    call Crlf
+    jmp RedBlock
+YellowBlock:
+    mov eax, yellow + (black * 16)
+    call SetTextColor
+    mov edx, OFFSET sYellow
+    call WriteString
+    call Crlf
+    mov eax, 1000
+    call Delay
+    jmp RedBlock
+RedBlock:
+    mov eax, red + (black * 16)
+    call SetTextColor
+    mov edx, OFFSET sRed
+    call WriteString
+    call Crlf
+    mov eax, 1000
+    call Delay
+    jmp GreenBlock
+GreenBlock:
+    mov eax, green + (black * 16)
+    call SetTextColor
+    mov edx, OFFSET sGreen
+    call WriteString
+    call Crlf
+    mov eax, 1000
+    call Delay
+    jmp YellowBlock
+    exit                           ; kabhi nahi pohanchega (Ctrl+C se band)
+main ENDP
+END main
+(Labels RedBlock/GreenBlock/YellowBlock rakhe kyun ke "red/green/yellow" Irvine ke color constants hain.)
+
+=====================================================================
+                              LAB 07
+=====================================================================
+---- Task 1 ---- copy WORD array using PUSH/POP (order same)
+INCLUDE Irvine32.inc
+.data
+    arr1 WORD 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+    arr2 WORD LENGTHOF arr1 DUP(?)
+.code
+main PROC
+    mov ecx, LENGTHOF arr1
+    mov esi, 0
+L1:
+    push arr1[esi]                 ; WORD push
+    add esi, TYPE arr1
+    loop L1
+    mov ecx, LENGTHOF arr2
+    mov esi, SIZEOF arr2 - TYPE arr2   ; last index se pop (LIFO)
+L2:
+    pop arr2[esi]
+    sub esi, TYPE arr2
+    loop L2
+    mov esi, OFFSET arr2
+    mov ecx, LENGTHOF arr2
+    mov ebx, TYPE arr2
+    call DumpMem
+    exit
+main ENDP
+END main
+
+---- Task 2 ---- addition of three integers through stack
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Sum = ", 0
+.code
+main PROC
+    push 10
+    push 20
+    push 30
+    pop eax
+    pop ebx
+    add eax, ebx
+    pop ebx
+    add eax, ebx                   ; 60
+    mov edx, OFFSET msg
+    call WriteString
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- 3 procedures: sum array1, sum array2, total
+INCLUDE Irvine32.inc
+.data
+    arr1 DWORD 1, 2, 3, 4, 5
+    arr2 DWORD 10, 20, 30, 40, 50
+    sum1 DWORD ?
+    sum2 DWORD ?
+    total DWORD ?
+    m1 BYTE "Array1: ", 0
+    m2 BYTE "Array2: ", 0
+    m3 BYTE "Total sum = ", 0
+.code
+main PROC
+    call SumArr1
+    call SumArr2
+    call AddBoth
+    mov edx, OFFSET m1
+    call WriteString
+    mov esi, OFFSET arr1
+    call PrintArr
+    mov edx, OFFSET m2
+    call WriteString
+    mov esi, OFFSET arr2
+    call PrintArr
+    mov edx, OFFSET m3
+    call WriteString
+    mov eax, total                 ; 165
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+
+SumArr1 PROC
+    mov esi, OFFSET arr1
+    mov ecx, LENGTHOF arr1
+    mov eax, 0
+S1: add eax, [esi]
+    add esi, 4
+    loop S1
+    mov sum1, eax
+    ret
+SumArr1 ENDP
+
+SumArr2 PROC
+    mov esi, OFFSET arr2
+    mov ecx, LENGTHOF arr2
+    mov eax, 0
+S2: add eax, [esi]
+    add esi, 4
+    loop S2
+    mov sum2, eax
+    ret
+SumArr2 ENDP
+
+AddBoth PROC
+    mov eax, sum1
+    add eax, sum2
+    mov total, eax
+    ret
+AddBoth ENDP
+
+PrintArr PROC                      ; ESI = array (5 DWORDs)
+    mov ecx, 5
+P1: mov eax, [esi]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    add esi, 4
+    loop P1
+    call Crlf
+    ret
+PrintArr ENDP
+END main
+
+---- Task 4 ---- input array, reverse in place using stack
+INCLUDE Irvine32.inc
+N = 5
+.data
+    arr SDWORD N DUP(?)
+    msg BYTE "Enter number: ", 0
+.code
+main PROC
+    mov ecx, N
+    mov esi, 0
+In1:
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    mov arr[esi*4], eax
+    inc esi
+    loop In1
+    mov ecx, N                     ; push all
+    mov esi, 0
+Pu: push arr[esi*4]
+    inc esi
+    loop Pu
+    mov ecx, N                     ; pop all from start -> reversed
+    mov esi, 0
+Po: pop arr[esi*4]
+    inc esi
+    loop Po
+    mov ecx, N
+    mov esi, 0
+Pr: mov eax, arr[esi*4]
+    call WriteInt
+    mov al, ' '
+    call WriteChar
+    inc esi
+    loop Pr
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 5 ---- sum 1..n procedure
+INCLUDE Irvine32.inc
+.data
+    msg  BYTE "Enter n: ", 0
+    msg2 BYTE "Sum 1 to n = ", 0
+.code
+main PROC
+    call SumToN
+    exit
+main ENDP
+
+SumToN PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec                   ; EAX = n
+    mov ecx, eax
+    mov eax, 0
+    jecxz Done
+L1: add eax, ecx                   ; n + (n-1) + ... + 1
+    loop L1
+Done:
+    mov edx, OFFSET msg2
+    call WriteString
+    call WriteDec
+    call Crlf
+    ret
+SumToN ENDP
+END main
+
+---- Task 6 ---- CALCULATE_BILL
+INCLUDE Irvine32.inc
+.data
+    food     DWORD 1800
+    delivery DWORD 150
+    packing  DWORD 50
+    total    DWORD ?
+    msg BYTE "Total bill = ", 0
+.code
+main PROC
+    call CALCULATE_BILL
+    mov edx, OFFSET msg
+    call WriteString
+    mov eax, total                 ; 2000
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+
+CALCULATE_BILL PROC
+    mov eax, food
+    add eax, delivery
+    add eax, packing
+    mov total, eax
+    ret
+CALCULATE_BILL ENDP
+END main
+
+---- Task 7 ---- right-aligned star pattern, columns variable se pass
+;     *
+;    **
+;   ***
+;  ****
+; *****
+INCLUDE Irvine32.inc
+.data
+    cols DWORD 5
+.code
+main PROC
+    push cols
+    call Pattern
+    exit
+main ENDP
+
+Pattern PROC
+    push ebp
+    mov ebp, esp
+    mov ebx, 1                     ; row = 1
+Row:
+    cmp ebx, [ebp+8]
+    ja Fin
+    mov ecx, [ebp+8]
+    sub ecx, ebx                   ; spaces = n - row
+    jecxz Stars
+Sp: mov al, ' '
+    call WriteChar
+    loop Sp
+Stars:
+    mov ecx, ebx                   ; stars = row
+St: mov al, '*'
+    call WriteChar
+    loop St
+    call Crlf
+    inc ebx
+    jmp Row
+Fin:
+    pop ebp
+    ret 4
+Pattern ENDP
+END main
+
+=====================================================================
+                              LAB 08
+=====================================================================
+---- Task 1 ---- 4 integers equal or not
+INCLUDE Irvine32.inc
+.data
+    nums SDWORD 4 DUP(?)
+    msg  BYTE "Enter integer: ", 0
+    eqM  BYTE "All integers are equal", 0
+    neM  BYTE "Integers are NOT equal", 0
+.code
+main PROC
+    mov ecx, 4
+    mov esi, 0
+L1: mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    mov nums[esi*4], eax
+    inc esi
+    loop L1
+    mov eax, nums[0]
+    cmp eax, nums[4]
+    jne NotEq
+    cmp eax, nums[8]
+    jne NotEq
+    cmp eax, nums[12]
+    jne NotEq
+    mov edx, OFFSET eqM
+    jmp Show
+NotEq:
+    mov edx, OFFSET neM
+Show:
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 2 ---- first non-zero value
+INCLUDE Irvine32.inc
+.data
+    intArr SWORD 0, 0, 0, 150, 120, 35, -12, 66, 4, 0
+    msg1 BYTE "First non-zero value: ", 0
+    msg2 BYTE "No non-zero value found", 0
+.code
+main PROC
+    mov esi, OFFSET intArr
+    mov ecx, LENGTHOF intArr
+L1: cmp WORD PTR [esi], 0
+    jnz Found
+    add esi, TYPE intArr
+    loop L1
+    mov edx, OFFSET msg2
+    call WriteString
+    jmp Quit
+Found:
+    mov edx, OFFSET msg1
+    call WriteString
+    movsx eax, WORD PTR [esi]      ; 150
+    call WriteInt
+Quit:
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- if (var < ecx) AND (ecx >= edx) then x=0 else x=1
+; var = 5, edx = var+1 = 6, ecx = counter = LENGTHOF intArr = 10
+INCLUDE Irvine32.inc
+.data
+    intArr SWORD 0, 0, 0, 150, 120, 35, -12, 66, 4, 0
+    var SDWORD 5
+    x   SDWORD ?
+.code
+main PROC
+    mov edx, var
+    inc edx                        ; edx = 6
+    mov ecx, LENGTHOF intArr       ; ecx = 10
+    cmp var, ecx
+    jge ElsePart                   ; var < ecx false
+    cmp ecx, edx
+    jl ElsePart                    ; ecx >= edx false
+    mov x, 0
+    jmp EndIf
+ElsePart:
+    mov x, 1
+EndIf:
+    mov eax, x                     ; 0
+    call WriteInt
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 4 ---- while (var <= 10) { if var<5 Hello else World ; var++ }
+INCLUDE Irvine32.inc
+.data
+    var SDWORD 0
+    sH BYTE "Hello", 0
+    sW BYTE "World", 0
+.code
+main PROC
+While1:
+    cmp var, 10
+    jg EndW
+    cmp var, 5
+    jge PrintW
+    mov edx, OFFSET sH
+    jmp Pr
+PrintW:
+    mov edx, OFFSET sW
+Pr: call WriteString
+    call Crlf
+    inc var
+    jmp While1
+EndW:
+    exit
+main ENDP
+END main
+; Output: Hello x5 (0-4), World x6 (5-10)
+
+---- Task 5 ---- sequential search
+INCLUDE Irvine32.inc
+.data
+    arr WORD 10, 4, 7, 14, 299, 156, 3, 19, 29, 300, 20
+    msg BYTE "Enter number to search: ", 0
+    fM  BYTE "Found at index ", 0
+    nM  BYTE "Not found", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt                   ; AX me value
+    mov esi, 0
+    mov ecx, LENGTHOF arr
+L1: cmp ax, arr[esi*2]
+    je Found
+    inc esi
+    loop L1
+    mov edx, OFFSET nM
+    call WriteString
+    jmp Quit
+Found:
+    mov edx, OFFSET fM
+    call WriteString
+    mov eax, esi
+    call WriteDec
+Quit:
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 6 ---- bubble sort (ascending)
+INCLUDE Irvine32.inc
+.data
+    arr WORD 10, 4, 7, 14, 299, 156, 3, 19, 29, 300, 20
+.code
+main PROC
+    mov ecx, LENGTHOF arr
+    dec ecx                        ; outer = n-1
+Outer:
+    push ecx
+    mov esi, 0
+Inner:
+    mov ax, arr[esi*2]
+    cmp ax, arr[esi*2+2]
+    jbe NoSwap                     ; unsigned (signed ho to jle)
+    xchg ax, arr[esi*2+2]
+    mov arr[esi*2], ax
+NoSwap:
+    inc esi
+    loop Inner
+    pop ecx
+    loop Outer
+    ; print
+    mov ecx, LENGTHOF arr
+    mov esi, 0
+Pr: movzx eax, arr[esi*2]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    inc esi
+    loop Pr
+    call Crlf
+    exit
+main ENDP
+END main
+; Output: 3 4 7 10 14 19 20 29 156 299 300
+
+---- Task 7 ---- weekday from number
+INCLUDE Irvine32.inc
+.data
+    d1 BYTE "Monday", 0
+    d2 BYTE "Tuesday", 0
+    d3 BYTE "Wednesday", 0
+    d4 BYTE "Thursday", 0
+    d5 BYTE "Friday", 0
+    d6 BYTE "Saturday", 0
+    d7 BYTE "Sunday", 0
+    days DWORD d1, d2, d3, d4, d5, d6, d7    ; offsets table
+    msg BYTE "Enter day number (1-7): ", 0
+    bad BYTE "Invalid day", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    cmp eax, 1
+    jl Invalid
+    cmp eax, 7
+    jg Invalid
+    mov edx, days[eax*4 - 4]
+    jmp Show
+Invalid:
+    mov edx, OFFSET bad
+Show:
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+; (cmp/je chain se bhi kar sakte ho: cmp eax,1 / je Mon ...)
+
+---- Task 8 ---- alphabet or not
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Enter a character: ", 0
+    yes BYTE " is an alphabet", 0
+    no  BYTE " is NOT an alphabet", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadChar
+    call WriteChar                 ; echo
+    cmp al, 'A'
+    jb NotAlpha
+    cmp al, 'Z'
+    jbe Alpha
+    cmp al, 'a'
+    jb NotAlpha
+    cmp al, 'z'
+    jbe Alpha
+NotAlpha:
+    mov edx, OFFSET no
+    jmp Show
+Alpha:
+    mov edx, OFFSET yes
+Show:
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+=====================================================================
+                              LAB 09
+=====================================================================
+---- Task 1 ---- EAX * 21 = EAX*16 + EAX*4 + EAX
+INCLUDE Irvine32.inc
+.code
+main PROC
+    mov eax, 5                     ; example
+    mov ebx, eax                   ; original
+    shl eax, 4                     ; *16
+    mov ecx, ebx
+    shl ecx, 2                     ; *4
+    add eax, ecx
+    add eax, ebx                   ; 5*21 = 105
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 2 ---- -128 in AX, expand to EAX using shift/rotate
+INCLUDE Irvine32.inc
+.code
+main PROC
+    mov eax, 0
+    mov ax, -128                   ; EAX = 0000FF80
+    shl eax, 16                    ; FF800000  (rotate se bhi: rol eax,16)
+    sar eax, 16                    ; FFFFFF80  (sign preserve)
+    call WriteInt                  ; -128
+    call Crlf
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- extract minutes (bits 5-10)
+INCLUDE Irvine32.inc
+.data
+    ; hours=10 (01010) min=35 (100011) sec=10 (01010)
+    stamp    WORD 0101010001101010b
+    bMinutes BYTE ?
+    msg BYTE "Minutes = ", 0
+.code
+main PROC
+    mov ax, stamp
+    shr ax, 5                      ; minutes ko bit 0 pe lao
+    and al, 00111111b              ; 6 bits rakho
+    mov bMinutes, al
+    mov edx, OFFSET msg
+    call WriteString
+    movzx eax, bMinutes            ; 35
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 4 ---- lowest bit of AX -> highest bit of BX
+INCLUDE Irvine32.inc
+.code
+main PROC
+    ; without SHRD
+    mov ax, 0001h
+    mov bx, 0
+    shr ax, 1                      ; lowest bit -> CF
+    rcr bx, 1                      ; CF -> MSB of BX  => BX = 8000h
+    call DumpRegs
+    ; with SHRD
+    mov ax, 0001h
+    mov bx, 0
+    shrd bx, ax, 1                 ; BX = 8000h
+    call DumpRegs
+    exit
+main ENDP
+END main
+
+---- Task 5 ---- val1 = (val2 / val3) * (val1 / val2)  (signed)
+INCLUDE Irvine32.inc
+.data
+    val1 SDWORD 20
+    val2 SDWORD 10
+    val3 SDWORD 5
+.code
+main PROC
+    mov eax, val2
+    cdq
+    idiv val3                      ; EAX = val2/val3 = 2
+    mov ebx, eax
+    mov eax, val1
+    cdq
+    idiv val2                      ; EAX = val1/val2 = 2
+    imul ebx                       ; EDX:EAX = 4
+    mov val1, eax
+    call WriteInt                  ; +4
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 6 ---- Extended_Add (64-bit)
+INCLUDE Irvine32.inc
+.data
+    op1 QWORD 0A2B2A40674981234h
+    op2 QWORD 08010870000234502h
+    sum DWORD 3 DUP(0)             ; 64-bit + carry
+.code
+main PROC
+    mov esi, OFFSET op1
+    mov edi, OFFSET op2
+    mov ebx, OFFSET sum
+    mov ecx, 2                     ; 2 doublewords
+    call Extended_Add
+    mov eax, sum+8                 ; carry part
+    call WriteHex
+    mov eax, sum+4
+    call WriteHex
+    mov eax, sum
+    call WriteHex                  ; 00000001 22C32B06 74BB5736
+    call Crlf
+    exit
+main ENDP
+
+; ESI, EDI = operands, EBX = sum, ECX = number of doublewords
+Extended_Add PROC
+    pushad
+    clc
+L1: mov eax, [esi]
+    adc eax, [edi]
+    pushfd                         ; carry save
+    mov [ebx], eax
+    add esi, 4
+    add edi, 4
+    add ebx, 4
+    popfd
+    loop L1
+    mov DWORD PTR [ebx], 0
+    adc DWORD PTR [ebx], 0         ; last carry
+    popad
+    ret
+Extended_Add ENDP
+END main
+
+---- Task 7 ---- IsPrime (ZF=1 if prime), loop until user enters 1
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Enter integer (1 to quit): ", 0
+    pM  BYTE " is prime", 0
+    nM  BYTE " is not prime", 0
+.code
+main PROC
+Again:
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    cmp eax, 1
+    je Quit
+    call WriteDec
+    call IsPrime
+    jz Prime
+    mov edx, OFFSET nM
+    jmp Show
+Prime:
+    mov edx, OFFSET pM
+Show:
+    call WriteString
+    call Crlf
+    jmp Again
+Quit:
+    exit
+main ENDP
+
+IsPrime PROC                       ; EAX = n
+    pushad
+    mov esi, eax                   ; n
+    cmp esi, 2
+    jb NotPrime                    ; 0,1
+    je YesPrime                    ; 2
+    test esi, 1
+    jz NotPrime                    ; even
+    mov ebx, 3                     ; divisor
+Check:
+    mov eax, ebx
+    mul ebx                        ; i*i
+    cmp eax, esi
+    ja YesPrime                    ; i*i > n  -> prime (optimized)
+    mov eax, esi
+    xor edx, edx
+    div ebx
+    cmp edx, 0
+    je NotPrime
+    add ebx, 2                     ; sirf odd divisors
+    jmp Check
+YesPrime:
+    cmp eax, eax                   ; ZF = 1
+    jmp Done
+NotPrime:
+    mov eax, 1
+    or eax, eax                    ; ZF = 0
+Done:
+    popad                          ; flags change nahi hote
+    ret
+IsPrime ENDP
+END main
+
+=====================================================================
+                              LAB 10
+=====================================================================
+---- Task 1 ---- ThreeProd (params via stack)
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Product = ", 0
+.code
+main PROC
+    push 2
+    push 3
+    push 4
+    call ThreeProd
+    exit
+main ENDP
+
+ThreeProd PROC
+    push ebp
+    mov ebp, esp
+    mov eax, [ebp+16]              ; 2
+    imul eax, [ebp+12]             ; *3
+    imul eax, [ebp+8]              ; *4 = 24
+    mov edx, OFFSET msg
+    call WriteString
+    call WriteInt
+    call Crlf
+    pop ebp
+    ret 12
+ThreeProd ENDP
+END main
+
+---- Task 2 ---- TakeInput -> GCD -> Display (ESP show)
+INCLUDE Irvine32.inc
+.data
+    m1 BYTE "Enter first number: ", 0
+    m2 BYTE "Enter second number: ", 0
+    m3 BYTE "GCD = ", 0
+    espM BYTE "ESP = ", 0
+.code
+main PROC
+    call ShowESP
+    call TakeInput
+    exit
+main ENDP
+
+ShowESP PROC                       ; caller ka ESP = current ESP + 4
+    push eax
+    push edx
+    mov edx, OFFSET espM
+    call WriteString
+    lea eax, [esp+12]              ; (2 push + return addr) hata ke caller ESP
+    call WriteHex
+    call Crlf
+    pop edx
+    pop eax
+    ret
+ShowESP ENDP
+
+TakeInput PROC
+    call ShowESP
+    mov edx, OFFSET m1
+    call WriteString
+    call ReadDec
+    mov ebx, eax
+    mov edx, OFFSET m2
+    call WriteString
+    call ReadDec
+    push eax                       ; b
+    push ebx                       ; a
+    call GCD
+    ret
+TakeInput ENDP
+
+GCD PROC                           ; [ebp+8]=a  [ebp+12]=b
+    push ebp
+    mov ebp, esp
+    call ShowESP
+    mov eax, [ebp+8]
+    mov ebx, [ebp+12]
+L1: cmp ebx, 0
+    je Done
+    xor edx, edx
+    div ebx                        ; EDX = a mod b
+    mov eax, ebx
+    mov ebx, edx
+    jmp L1
+Done:
+    push eax
+    call Display
+    pop ebp
+    ret 8
+GCD ENDP
+
+Display PROC
+    push ebp
+    mov ebp, esp
+    call ShowESP
+    mov edx, OFFSET m3
+    call WriteString
+    mov eax, [ebp+8]
+    call WriteDec
+    call Crlf
+    pop ebp
+    ret 4
+Display ENDP
+END main
+; (ESP har nested call pe kam hota jayega - yehi dikhana hai)
+
+---- Task 3 ---- MinMaxArray (size 20, by reference)
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 12, -5, 33, 7, 90, 1, -20, 45, 8, 66, 3, 19, 27, 0, 54, -1, 88, 2, 31, 10
+    mn BYTE "Min = ", 0
+    mx BYTE "Max = ", 0
+.code
+main PROC
+    push OFFSET arr
+    push LENGTHOF arr
+    call MinMaxArray
+    exit
+main ENDP
+
+MinMaxArray PROC                   ; [ebp+12]=array addr  [ebp+8]=count
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp+12]
+    mov ecx, [ebp+8]
+    mov eax, [esi]                 ; min
+    mov ebx, [esi]                 ; max
+L1: cmp [esi], eax
+    jge NotMin
+    mov eax, [esi]
+NotMin:
+    cmp [esi], ebx
+    jle NotMax
+    mov ebx, [esi]
+NotMax:
+    add esi, 4
+    loop L1
+    mov edx, OFFSET mn
+    call WriteString
+    call WriteInt                  ; -20
+    call Crlf
+    mov edx, OFFSET mx
+    call WriteString
+    mov eax, ebx
+    call WriteInt                  ; +90
+    call Crlf
+    pop ebp
+    ret 8
+MinMaxArray ENDP
+END main
+
+---- Task 4 ---- LocalSquare with ENTER/LEAVE
+INCLUDE Irvine32.inc
+.data
+    msg  BYTE "Enter a number: ", 0
+    msg2 BYTE "Square = ", 0
+.code
+main PROC
+    call LocalSquare
+    exit
+main ENDP
+
+LocalSquare PROC
+    enter 4, 0                     ; push ebp / mov ebp,esp / sub esp,4
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    mov [ebp-4], eax               ; local variable
+    mov eax, [ebp-4]
+    imul eax, [ebp-4]
+    mov edx, OFFSET msg2
+    call WriteString
+    call WriteInt
+    call Crlf
+    leave                          ; mov esp,ebp / pop ebp
+    ret
+LocalSquare ENDP
+END main
+
+---- Task 5 + 6 ---- Recursive Fact, Loop Fact, compare with GetMSeconds
+INCLUDE Irvine32.inc
+.data
+    msg  BYTE "Enter n: ", 0
+    r1   BYTE "Recursive factorial = ", 0
+    r2   BYTE "Loop factorial = ", 0
+    t1   BYTE "Recursive time (ms, 1,000,000 calls): ", 0
+    t2   BYTE "Loop time (ms, 1,000,000 calls): ", 0
+    n    DWORD ?
+    startT DWORD ?
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    mov n, eax
+
+    push n
+    call Fact
+    mov edx, OFFSET r1
+    call WriteString
+    call WriteDec
+    call Crlf
+
+    push n
+    call FactLoop
+    mov edx, OFFSET r2
+    call WriteString
+    call WriteDec
+    call Crlf
+
+    ; timing recursive
+    call GetMSeconds
+    mov startT, eax
+    mov ecx, 1000000
+T1: push ecx
+    push n
+    call Fact
+    pop ecx
+    loop T1
+    call GetMSeconds
+    sub eax, startT
+    mov edx, OFFSET t1
+    call WriteString
+    call WriteDec
+    call Crlf
+
+    ; timing loop
+    call GetMSeconds
+    mov startT, eax
+    mov ecx, 1000000
+T2: push ecx
+    push n
+    call FactLoop
+    pop ecx
+    loop T2
+    call GetMSeconds
+    sub eax, startT
+    mov edx, OFFSET t2
+    call WriteString
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+
+Fact PROC                          ; recursive, [ebp+8] = n, result EAX
+    push ebp
+    mov ebp, esp
+    mov eax, [ebp+8]
+    cmp eax, 1
+    jbe Base                       ; 0! = 1! = 1
+    dec eax
+    push eax
+    call Fact                      ; EAX = (n-1)!
+    mov ebx, [ebp+8]
+    mul ebx                        ; EAX = n * (n-1)!
+    jmp Quit
+Base:
+    mov eax, 1
+Quit:
+    pop ebp
+    ret 4
+Fact ENDP
+
+FactLoop PROC                      ; [ebp+8] = n
+    push ebp
+    mov ebp, esp
+    mov ecx, [ebp+8]
+    mov eax, 1
+    jecxz Q
+L1: mul ecx
+    loop L1
+Q:  pop ebp
+    ret 4
+FactLoop ENDP
+END main
+; Loop version faster hota hai (call/ret aur stack frames ka overhead nahi).
+; 32-bit me 12! tak sahi result (13! overflow).
+
+---- Task 7 ---- CheckPrime + LargestPrime
+INCLUDE Irvine32.inc
+.data
+    nums DWORD 4 DUP(?)
+    msg  BYTE "Enter number: ", 0
+    notM BYTE "Not all numbers are prime", 0
+    lgM  BYTE "Largest prime = ", 0
+.code
+main PROC
+    mov ecx, 4
+    mov esi, 0
+In1:
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    mov nums[esi*4], eax
+    inc esi
+    loop In1
+
+    mov ecx, 4
+    mov esi, 0
+Chk:
+    mov eax, nums[esi*4]
+    call CheckPrime                ; BL = 1 prime, 0 not
+    cmp bl, 1
+    jne NotAll
+    inc esi
+    loop Chk
+    call LargestPrime
+    jmp Quit
+NotAll:
+    mov edx, OFFSET notM
+    call WriteString
+    call Crlf
+Quit:
+    exit
+main ENDP
+
+CheckPrime PROC                    ; EAX = n -> BL = 1/0
+    push eax
+    push ecx
+    push edx
+    push esi
+    mov esi, eax
+    mov bl, 0
+    cmp esi, 2
+    jb CP_End
+    mov ecx, 2
+CP_L:
+    mov eax, ecx
+    mul ecx
+    cmp eax, esi
+    ja CP_Yes                      ; i*i > n
+    mov eax, esi
+    xor edx, edx
+    div ecx
+    cmp edx, 0
+    je CP_End
+    inc ecx
+    jmp CP_L
+CP_Yes:
+    mov bl, 1
+CP_End:
+    pop esi
+    pop edx
+    pop ecx
+    pop eax
+    ret
+CheckPrime ENDP
+
+LargestPrime PROC
+    mov esi, 0
+    mov eax, nums[0]
+    mov ecx, 4
+LP: cmp nums[esi*4], eax
+    jbe Skip
+    mov eax, nums[esi*4]
+Skip:
+    inc esi
+    loop LP
+    mov edx, OFFSET lgM
+    call WriteString
+    call WriteDec
+    call Crlf
+    ret
+LargestPrime ENDP
+END main
+
+---- Task 8 ---- BubbleSort, array passed through stack (indirect addressing)
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 5, -3, 9, 1, 7, 2
+.code
+main PROC
+    push OFFSET arr
+    push LENGTHOF arr
+    call BubbleSort
+    mov esi, OFFSET arr
+    mov ecx, LENGTHOF arr
+Pr: mov eax, [esi]
+    call WriteInt
+    mov al, ' '
+    call WriteChar
+    add esi, 4
+    loop Pr
+    call Crlf
+    exit
+main ENDP
+
+BubbleSort PROC                    ; [ebp+12]=addr  [ebp+8]=count
+    push ebp
+    mov ebp, esp
+    mov ecx, [ebp+8]
+    dec ecx
+Outer:
+    push ecx
+    mov esi, [ebp+12]
+Inner:
+    mov eax, [esi]
+    cmp eax, [esi+4]
+    jle NoSwap
+    xchg eax, [esi+4]
+    mov [esi], eax
+NoSwap:
+    add esi, 4
+    loop Inner
+    pop ecx
+    loop Outer
+    pop ebp
+    ret 8
+BubbleSort ENDP
+END main
+
+---- Task 9 ---- TakeInput -> Armstrong -> Display (ESP show)
+INCLUDE Irvine32.inc
+.data
+    msg  BYTE "Enter number: ", 0
+    yes  BYTE "Armstrong number", 0
+    no   BYTE "Not an Armstrong number", 0
+    espM BYTE "ESP = ", 0
+    digits DWORD ?
+    total  DWORD ?
+.code
+main PROC
+    call ShowESP
+    call TakeInput
+    exit
+main ENDP
+
+ShowESP PROC
+    push eax
+    push edx
+    mov edx, OFFSET espM
+    call WriteString
+    lea eax, [esp+12]
+    call WriteHex
+    call Crlf
+    pop edx
+    pop eax
+    ret
+ShowESP ENDP
+
+TakeInput PROC
+    call ShowESP
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    push eax
+    call Armstrong
+    ret
+TakeInput ENDP
+
+Armstrong PROC                     ; [ebp+8] = n
+    push ebp
+    mov ebp, esp
+    call ShowESP
+    ; count digits
+    mov eax, [ebp+8]
+    mov digits, 0
+    mov ebx, 10
+CD: inc digits
+    xor edx, edx
+    div ebx
+    cmp eax, 0
+    jne CD
+    ; sum of digit^digits
+    mov total, 0
+    mov eax, [ebp+8]
+SD: xor edx, edx
+    mov ebx, 10
+    div ebx                        ; EDX = digit, EAX = rest
+    push eax
+    mov ebx, edx                   ; digit
+    mov eax, 1
+    mov ecx, digits
+PW: mul ebx                        ; power
+    loop PW
+    add total, eax
+    pop eax
+    cmp eax, 0
+    jne SD
+    ; compare
+    mov eax, total
+    cmp eax, [ebp+8]
+    je IsArm
+    push 0
+    jmp CallD
+IsArm:
+    push 1
+CallD:
+    call Display
+    pop ebp
+    ret 4
+Armstrong ENDP
+
+Display PROC                       ; [ebp+8] = 1/0
+    push ebp
+    mov ebp, esp
+    call ShowESP
+    cmp DWORD PTR [ebp+8], 1
+    jne D_No
+    mov edx, OFFSET yes
+    jmp D_Show
+D_No:
+    mov edx, OFFSET no
+D_Show:
+    call WriteString
+    call Crlf
+    pop ebp
+    ret 4
+Display ENDP
+END main
+; Test: 153, 370, 371, 407, 1634 -> Armstrong
+
+=====================================================================
+                              LAB 11
+=====================================================================
+---- Task 1 ---- Scan_String: index of first '#'
+INCLUDE Irvine32.inc
+.data
+    Str1 BYTE "127&j~3#^&*#*#45^", 0
+    msg  BYTE "Index of first # = ", 0
+    nf   BYTE "# not found", 0
+.code
+main PROC
+    call Scan_String
+    exit
+main ENDP
+
+Scan_String PROC
+    cld
+    mov edi, OFFSET Str1
+    mov al, '#'
+    mov ecx, LENGTHOF Str1
+    repne scasb
+    jne NotFound
+    dec edi                        ; scasb ek aage chala jata hai
+    sub edi, OFFSET Str1
+    mov edx, OFFSET msg
+    call WriteString
+    mov eax, edi                   ; 7
+    call WriteDec
+    call Crlf
+    ret
+NotFound:
+    mov edx, OFFSET nf
+    call WriteString
+    call Crlf
+    ret
+Scan_String ENDP
+END main
+
+---- Task 2 ---- count 'a' in "banana bandana"
+INCLUDE Irvine32.inc
+.data
+    str1 BYTE "banana bandana", 0
+    msg  BYTE "Count of 'a' = ", 0
+.code
+main PROC
+    cld
+    mov edi, OFFSET str1
+    mov ecx, LENGTHOF str1 - 1
+    mov al, 'a'
+    mov ebx, 0
+Next:
+    jecxz Done
+    repne scasb
+    jne Done
+    inc ebx
+    jmp Next
+Done:
+    mov edx, OFFSET msg
+    call WriteString
+    mov eax, ebx                   ; 6
+    call WriteDec
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 3 ---- print "   Hello" without leading spaces
+INCLUDE Irvine32.inc
+.data
+    str1 BYTE "     Hello", 0
+.code
+main PROC
+    cld
+    mov edi, OFFSET str1
+    mov al, ' '
+    mov ecx, LENGTHOF str1
+    repe scasb                     ; spaces skip
+    dec edi                        ; first non-space
+    mov edx, edi
+    call WriteString               ; Hello
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Task 4 ---- Str_Reverse
+INCLUDE Irvine32.inc
+.data
+    str1 BYTE "Assembly Language", 0
+.code
+main PROC
+    mov esi, OFFSET str1
+    call Str_Reverse
+    mov edx, OFFSET str1
+    call WriteString               ; egaugnaL ylbmessA
+    call Crlf
+    exit
+main ENDP
+
+Str_Reverse PROC                   ; ESI = string address
+    pushad
+    mov edi, esi
+FindEnd:
+    cmp BYTE PTR [edi], 0
+    je GotEnd
+    inc edi
+    jmp FindEnd
+GotEnd:
+    dec edi                        ; last char
+Swap:
+    cmp esi, edi
+    jae Done
+    mov al, [esi]
+    mov bl, [edi]
+    mov [esi], bl
+    mov [edi], al
+    inc esi
+    dec edi
+    jmp Swap
+Done:
+    popad
+    ret
+Str_Reverse ENDP
+END main
+
+---- Task 5 ---- BubbleSortDesc
+INCLUDE Irvine32.inc
+.data
+    arr DWORD 3, 1, 7, 5, 2, 9, 4, 3
+.code
+main PROC
+    mov esi, OFFSET arr
+    mov ecx, LENGTHOF arr
+    call BubbleSortDesc
+    mov esi, OFFSET arr
+    mov ecx, LENGTHOF arr
+Pr: mov eax, [esi]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    add esi, 4
+    loop Pr
+    call Crlf                      ; 9 7 5 4 3 3 2 1
+    exit
+main ENDP
+
+BubbleSortDesc PROC                ; ESI = array, ECX = count
+    pushad
+    mov ebx, esi
+    dec ecx
+Outer:
+    push ecx
+    mov esi, ebx
+Inner:
+    mov eax, [esi]
+    cmp eax, [esi+4]
+    jge NoSwap                     ; already bara pehle
+    xchg eax, [esi+4]
+    mov [esi], eax
+NoSwap:
+    add esi, 4
+    loop Inner
+    pop ecx
+    loop Outer
+    popad
+    ret
+BubbleSortDesc ENDP
+END main
+
+---- Task 6 ---- Get_frequencies (INVOKE)
+INCLUDE Irvine32.inc
+Get_frequencies PROTO, pTarget:PTR BYTE, pTable:PTR DWORD
+.data
+    target    BYTE "AAEBDCFBBC", 0
+    freqTable DWORD 256 DUP(0)
+    sep BYTE " = ", 0
+.code
+main PROC
+    INVOKE Get_frequencies, ADDR target, ADDR freqTable
+    ; non-zero frequencies print
+    mov esi, 0
+Pr: cmp freqTable[esi*4], 0
+    je Skip
+    mov eax, esi
+    call WriteChar                 ; character
+    mov edx, OFFSET sep
+    call WriteString
+    mov eax, freqTable[esi*4]
+    call WriteDec
+    call Crlf
+Skip:
+    inc esi
+    cmp esi, 256
+    jb Pr
+    exit
+main ENDP
+
+Get_frequencies PROC USES eax esi edi, pTarget:PTR BYTE, pTable:PTR DWORD
+    mov esi, pTarget
+    mov edi, pTable
+L1: movzx eax, BYTE PTR [esi]
+    cmp eax, 0
+    je Done
+    inc DWORD PTR [edi + eax*4]    ; table[ASCII]++
+    inc esi
+    jmp L1
+Done:
+    ret
+Get_frequencies ENDP
+END main
+; Output: A = 2, B = 3, C = 2, D = 1, E = 1, F = 1
+
+=====================================================================
+      PAST PAPER 1 - COAL Lab Final Fall-24 Paper A (Thursday 05 Dec)
+=====================================================================
+---- Q1 ---- C code to assembly
+; Trace: 1 odd(x=9,y=4) 2 even(x=11,y=8) 3 odd(x=8,y=9) 4 even(x=12,y=18)
+;        5 odd(x=7,y=19)  -> "Final x is small: 7"
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 1, 2, 3, 4, 5
+    x   SDWORD 10
+    y   SDWORD 3
+    msgL BYTE "Final x is large: ", 0
+    msgS BYTE "Final x is small: ", 0
+.code
+main PROC
+    mov esi, 0                     ; i = 0
+    mov ecx, LENGTHOF arr          ; i < 5
+L1:
+    mov eax, arr[esi*4]
+    test eax, 1                    ; arr[i] % 2 == 0 ?
+    jnz OddPart
+    add x, eax                     ; x = x + arr[i]
+    shl y, 1                       ; y = y * 2
+    jmp NextI
+OddPart:
+    sub x, eax                     ; x = x - arr[i]
+    inc y                          ; y = y + 1
+NextI:
+    inc esi
+    loop L1
+
+    cmp x, 20
+    jle Small
+    mov edx, OFFSET msgL
+    jmp Show
+Small:
+    mov edx, OFFSET msgS
+Show:
+    call WriteString
+    mov eax, x
+    call WriteInt                  ; +7 (WriteInt sign dikhata hai)
+    call Crlf
+    exit                           ; return 0
+main ENDP
+END main
+
+---- Q2 ---- categorize: div by 3, by 4, by both, neither (procedures)
+; NOTE: paper ke sample me "neither" wali line (8 16 32) asal me
+; "not divisible by 3" hai (8,16,32 to 4 se divisible hain). Code sahi
+; logic follow karta hai -> is input pe "neither" ka count 0 aayega.
+; Agar sample jaisa output chahiye to group 4 me "cmp ecx,0" ki jagah
+; "test ecx,1 / jnz" use karo (yani sirf 3 se divisible nahi).
+INCLUDE Irvine32.inc
+N = 10
+.data
+    arr   SDWORD N DUP(?)
+    grp   DWORD ?
+    count DWORD ?
+    inMsg BYTE "Enter number: ", 0
+    g1 BYTE "Numbers divisible by 3: ", 0
+    g2 BYTE "Numbers divisible by 4: ", 0
+    g3 BYTE "Numbers divisible by both 3 and 4: ", 0
+    g4 BYTE "Numbers divisible by neither: ", 0
+    cM BYTE "Count: ", 0
+.code
+main PROC
+    call InputArray
+    mov grp, 1
+    mov edx, OFFSET g1
+    call ShowGroup
+    mov grp, 2
+    mov edx, OFFSET g2
+    call ShowGroup
+    mov grp, 3
+    mov edx, OFFSET g3
+    call ShowGroup
+    mov grp, 4
+    mov edx, OFFSET g4
+    call ShowGroup
+    exit
+main ENDP
+
+InputArray PROC
+    mov esi, 0
+    mov ecx, N
+L1: mov edx, OFFSET inMsg
+    call WriteString
+    call ReadInt
+    mov arr[esi*4], eax
+    inc esi
+    loop L1
+    ret
+InputArray ENDP
+
+IsDiv PROC                         ; EAX=num, EBX=divisor -> ZF=1 if divisible
+    push eax
+    push edx
+    cdq
+    idiv ebx
+    cmp edx, 0
+    pop edx                        ; pop flags nahi badalta
+    pop eax
+    ret
+IsDiv ENDP
+
+TestNum PROC                       ; EAX=num, grp -> BL=1 belongs
+    push ecx
+    mov ecx, 0                     ; bit0 = div3, bit1 = div4
+    mov ebx, 3
+    call IsDiv
+    jnz T1
+    or ecx, 1
+T1: mov ebx, 4
+    call IsDiv
+    jnz T2
+    or ecx, 2
+T2: mov bl, 0
+    cmp grp, 1
+    jne G2
+    test ecx, 1
+    jz Done
+    mov bl, 1
+    jmp Done
+G2: cmp grp, 2
+    jne G3
+    test ecx, 2
+    jz Done
+    mov bl, 1
+    jmp Done
+G3: cmp grp, 3
+    jne G4
+    cmp ecx, 3                     ; dono bits
+    jne Done
+    mov bl, 1
+    jmp Done
+G4: cmp ecx, 0                     ; koi bhi nahi
+    jne Done
+    mov bl, 1
+Done:
+    pop ecx
+    ret
+TestNum ENDP
+
+ShowGroup PROC                     ; EDX = title, grp set
+    call WriteString
+    mov count, 0
+    mov esi, 0
+    mov ecx, N
+L1: mov eax, arr[esi*4]
+    call TestNum
+    cmp bl, 1
+    jne Skip
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    inc count
+Skip:
+    inc esi
+    loop L1
+    call Crlf
+    mov edx, OFFSET cM
+    call WriteString
+    mov eax, count
+    call WriteDec
+    call Crlf
+    ret
+ShowGroup ENDP
+END main
+
+---- Q3 ---- second largest with FindLargest + FindSecondLargest
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 7, 3, 9, 1, 8, 2
+    m1 BYTE "Largest Element: ", 0
+    m2 BYTE "Second Largest Element: ", 0
+.code
+main PROC
+    push OFFSET arr
+    push LENGTHOF arr
+    call FindLargest
+    exit
+main ENDP
+
+FindLargest PROC                   ; [ebp+12]=arr  [ebp+8]=size
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp+12]
+    mov ecx, [ebp+8]
+    mov eax, [esi]                 ; max value
+    mov ebx, 0                     ; max index
+    mov edi, 0                     ; i
+L1: mov edx, [esi+edi*4]
+    cmp edx, eax
+    jle Nx
+    mov eax, edx
+    mov ebx, edi
+Nx: inc edi
+    loop L1
+    mov edx, OFFSET m1
+    call WriteString
+    call WriteInt                  ; 9
+    call Crlf
+    push DWORD PTR [ebp+12]        ; arr reference
+    push DWORD PTR [ebp+8]         ; size
+    push ebx                       ; index of largest
+    call FindSecondLargest
+    pop ebp
+    ret 8
+FindLargest ENDP
+
+FindSecondLargest PROC             ; [ebp+16]=arr [ebp+12]=size [ebp+8]=index
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp+16]
+    mov ecx, [ebp+12]
+    mov ebx, [ebp+8]
+    mov eax, 80000000h             ; smallest signed
+    mov edi, 0
+L1: cmp edi, ebx
+    je Nx                          ; largest ka index skip
+    mov edx, [esi+edi*4]
+    cmp edx, eax
+    jle Nx
+    mov eax, edx
+Nx: inc edi
+    loop L1
+    mov edx, OFFSET m2
+    call WriteString
+    call WriteInt                  ; 8
+    call Crlf
+    pop ebp
+    ret 12
+FindSecondLargest ENDP
+END main
+
+---- Q4 ---- find & replace substring (replace length <= find length)
+INCLUDE Irvine32.inc
+.data
+    src  BYTE "I like Assembly programming. Assembly is powerful.", 0
+    fnd  BYTE "Assembly", 0
+    rpl  BYTE "ASM", 0
+    outS BYTE 200 DUP(0)
+    fLen DWORD LENGTHOF fnd - 1
+    rLen DWORD LENGTHOF rpl - 1
+    m1 BYTE "Output: ", 0
+.code
+main PROC
+    cld
+    mov esi, OFFSET src
+    mov edi, OFFSET outS
+Scan:
+    cmp BYTE PTR [esi], 0
+    je Finish
+    push esi
+    push edi
+    mov edi, OFFSET fnd
+    mov ecx, fLen
+    repe cmpsb                     ; src vs fnd
+    pop edi
+    pop esi
+    jne NoMatch
+    ; match -> replacement copy
+    push esi
+    mov esi, OFFSET rpl
+    mov ecx, rLen
+    rep movsb
+    pop esi
+    add esi, fLen                  ; source me find ko skip
+    jmp Scan
+NoMatch:
+    movsb                          ; ek char copy
+    jmp Scan
+Finish:
+    mov BYTE PTR [edi], 0
+    mov edx, OFFSET m1
+    call WriteString
+    mov edx, OFFSET outS
+    call WriteString               ; I like ASM programming. ASM is powerful.
+    call Crlf
+    exit
+main ENDP
+END main
+; (User input chahiye ho to ReadString se src/fnd/rpl lo aur
+;  fLen/rLen = ReadString ka EAX.)
+
+=====================================================================
+      PAST PAPER 2 - COAL Lab Final Fall-24 Paper A (Friday 06 Dec)
+=====================================================================
+---- Q1 ---- array palindrome (C to asm)
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 7 DUP(?)
+    isPal BYTE 1
+    m0 BYTE "Enter 7 elements of the array:", 0
+    m1 BYTE "Enter element ", 0
+    m2 BYTE ": ", 0
+    yes BYTE "Hello students welcome to COAL LAb Final Exam. The array is a palindrome.", 0
+    no  BYTE "Hello students welcome to COAL LAb Final Exam. The array is not a palindrome.", 0
+.code
+main PROC
+    mov edx, OFFSET m0
+    call WriteString
+    call Crlf
+    mov esi, 0
+    mov ecx, 7
+In1:
+    mov edx, OFFSET m1
+    call WriteString
+    mov eax, esi
+    inc eax                        ; i+1
+    call WriteDec
+    mov edx, OFFSET m2
+    call WriteString
+    call ReadInt
+    mov arr[esi*4], eax
+    inc esi
+    loop In1
+
+    mov esi, 0                     ; i
+    mov edi, 6                     ; 6 - i
+    mov ecx, 7 / 2                 ; 3
+Chk:
+    mov eax, arr[esi*4]
+    cmp eax, arr[edi*4]
+    jne NotPal
+    inc esi
+    dec edi
+    loop Chk
+    jmp Result
+NotPal:
+    mov isPal, 0                   ; break
+Result:
+    cmp isPal, 1
+    jne PrNo
+    mov edx, OFFSET yes
+    jmp Show
+PrNo:
+    mov edx, OFFSET no
+Show:
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- Q2 ---- 8-bit numbers: MSB set / digit-sum%3 / ROL 3 > original / none
+; NOTE: paper ka sample output consistent nahi (e.g. 240 ka digit sum 6
+; hai phir bhi C2 me nahi, 72 ROL 3 = 66 < 72 phir bhi C3 me hai).
+; Ye code condition ke mutabiq sahi answer deta hai:
+; {9,12,18,65,128,240,72,27} -> C1: 128 240 (2) | C2: 9 12 18 240 72 27 (6)
+;                              C3: 9 12 18 27 (4) | C4: 65 (1)
+INCLUDE Irvine32.inc
+N = 8
+.data
+    arr   BYTE N DUP(?)
+    grp   DWORD ?
+    count DWORD ?
+    inMsg BYTE "Enter 8-bit number (0-255): ", 0
+    c1 BYTE "Condition 1 (MSB = 1): ", 0
+    c2 BYTE "Condition 2 (digit sum divisible by 3): ", 0
+    c3 BYTE "Condition 3 (ROL 3 > original): ", 0
+    c4 BYTE "Condition 4 (none): ", 0
+    cM BYTE "Count: ", 0
+.code
+main PROC
+    call InputArr
+    mov grp, 1
+    mov edx, OFFSET c1
+    call ShowGroup
+    mov grp, 2
+    mov edx, OFFSET c2
+    call ShowGroup
+    mov grp, 3
+    mov edx, OFFSET c3
+    call ShowGroup
+    mov grp, 4
+    mov edx, OFFSET c4
+    call ShowGroup
+    exit
+main ENDP
+
+InputArr PROC
+    mov esi, 0
+    mov ecx, N
+L1: mov edx, OFFSET inMsg
+    call WriteString
+    call ReadInt
+    mov arr[esi], al
+    inc esi
+    loop L1
+    ret
+InputArr ENDP
+
+GetFlags PROC                      ; AL = number -> ECX bits: 1=C1 2=C2 4=C3
+    push eax
+    push ebx
+    push edx
+    mov ecx, 0
+    mov bl, al                     ; original
+    ; C1: MSB
+    test bl, 80h
+    jz NoC1
+    or ecx, 1
+NoC1:
+    ; C2: sum of decimal digits % 3
+    movzx eax, bl
+    push ecx
+    mov ecx, 0                     ; sum
+DS: xor edx, edx
+    push ebx
+    mov ebx, 10
+    div ebx
+    pop ebx
+    add ecx, edx
+    cmp eax, 0
+    jne DS
+    mov eax, ecx
+    pop ecx
+    push ebx
+    xor edx, edx
+    mov ebx, 3
+    div ebx
+    pop ebx
+    cmp edx, 0
+    jne NoC2
+    or ecx, 2
+NoC2:
+    ; C3: circular shift left 3
+    mov dl, bl
+    rol dl, 3
+    cmp dl, bl
+    jbe NoC3                       ; unsigned compare
+    or ecx, 4
+NoC3:
+    pop edx
+    pop ebx
+    pop eax
+    ret
+GetFlags ENDP
+
+ShowGroup PROC                     ; EDX = title, grp = 1..4
+    call WriteString
+    mov count, 0
+    mov esi, 0
+L1: mov al, arr[esi]
+    call GetFlags
+    cmp grp, 4
+    je Want4
+    mov ebx, grp                   ; grp 1->bit1, 2->bit2, 3->bit4
+    cmp ebx, 3
+    jne B_ok
+    mov ebx, 4
+B_ok:
+    test ecx, ebx
+    jz Skip
+    jmp Print
+Want4:
+    cmp ecx, 0
+    jne Skip
+Print:
+    movzx eax, arr[esi]
+    call WriteDec
+    mov al, ' '
+    call WriteChar
+    inc count
+Skip:
+    inc esi
+    cmp esi, N
+    jb L1
+    call Crlf
+    mov edx, OFFSET cM
+    call WriteString
+    mov eax, count
+    call WriteDec
+    call Crlf
+    ret
+ShowGroup ENDP
+END main
+
+---- Q3 ---- smallest element greater than threshold (2 procedures)
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 10, 15, 7, 20, 5, 8
+    threshold SDWORD 8
+    m1 BYTE "Output: ", 0
+    m2 BYTE "No element greater than threshold", 0
+.code
+main PROC
+    push OFFSET arr
+    push LENGTHOF arr
+    push threshold
+    call FindSmallestAboveThreshold
+    exit
+main ENDP
+
+FindSmallestAboveThreshold PROC    ; [ebp+16]=arr [ebp+12]=size [ebp+8]=threshold
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp+16]
+    mov ecx, [ebp+12]
+    mov ebx, 7FFFFFFFh             ; current smallest (max int)
+L1: mov edx, [esi]
+    cmp edx, [ebp+8]
+    jle Nx                         ; threshold se bara nahi
+    push ebx                       ; current
+    push edx                       ; candidate
+    call CompareAndUpdate          ; EAX = smaller
+    mov ebx, eax
+Nx: add esi, 4
+    loop L1
+    cmp ebx, 7FFFFFFFh
+    je None
+    mov edx, OFFSET m1
+    call WriteString
+    mov eax, ebx
+    call WriteInt                  ; 10
+    call Crlf
+    jmp Quit
+None:
+    mov edx, OFFSET m2
+    call WriteString
+    call Crlf
+Quit:
+    pop ebp
+    ret 12
+FindSmallestAboveThreshold ENDP
+
+CompareAndUpdate PROC              ; [ebp+12]=current [ebp+8]=candidate
+    push ebp
+    mov ebp, esp
+    mov eax, [ebp+12]
+    cmp [ebp+8], eax
+    jge Keep
+    mov eax, [ebp+8]               ; candidate chhota hai
+Keep:
+    pop ebp
+    ret 8
+CompareAndUpdate ENDP
+END main
+
+---- Q4 ---- longest palindromic substring (expand around center)
+INCLUDE Irvine32.inc
+.data
+    buf BYTE 101 DUP(0)
+    n   DWORD ?
+    bestStart DWORD 0
+    bestLen   DWORD 1
+    m1 BYTE "Input: ", 0
+    m2 BYTE "Output: ", 0
+.code
+main PROC
+    mov edx, OFFSET m1
+    call WriteString
+    mov edx, OFFSET buf
+    mov ecx, SIZEOF buf
+    call ReadString                ; e.g. forgeeksskeegfor
+    mov n, eax
+    cmp eax, 0
+    je Quit
+    mov esi, 0                     ; center i
+Outer:
+    cmp esi, n
+    jge PrintIt
+    mov ebx, esi                   ; odd length: l=i r=i
+    mov edx, esi
+    call Expand
+    mov ebx, esi                   ; even length: l=i r=i+1
+    mov edx, esi
+    inc edx
+    call Expand
+    inc esi
+    jmp Outer
+PrintIt:
+    mov edx, OFFSET m2
+    call WriteString
+    mov esi, bestStart
+    mov ecx, bestLen
+Pr: mov al, buf[esi]
+    call WriteChar
+    inc esi
+    loop Pr
+    call Crlf                      ; geeksskeeg
+Quit:
+    exit
+main ENDP
+
+Expand PROC                        ; EBX = left, EDX = right
+Ex: cmp ebx, 0
+    jl Stop
+    cmp edx, n
+    jge Stop
+    mov al, buf[ebx]
+    cmp al, buf[edx]
+    jne Stop
+    dec ebx
+    inc edx
+    jmp Ex
+Stop:
+    mov eax, edx
+    sub eax, ebx
+    dec eax                        ; length = r - l - 1
+    cmp eax, bestLen
+    jle NoUpd
+    mov bestLen, eax
+    inc ebx
+    mov bestStart, ebx             ; start = l + 1
+NoUpd:
+    ret
+Expand ENDP
+END main
+
+=====================================================================
+   EXPECTED QUESTIONS (labs + past paper pattern se) - solved
+=====================================================================
+Paper pattern: Q1 C->ASM (loop + if/else + array), Q2 array input +
+categories with procedures, Q3 2 procedures with stack params on array,
+Q4 string handling (substring / palindrome / replace).
+
+---- E1 ---- Fibonacci first n terms
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Enter n: ", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    mov ecx, eax
+    jecxz Quit
+    mov eax, 0                     ; a
+    mov ebx, 1                     ; b
+L1: call WriteDec
+    push eax
+    mov al, ' '
+    call WriteChar
+    pop eax
+    mov edx, eax
+    add edx, ebx                   ; c = a + b
+    mov eax, ebx                   ; a = b
+    mov ebx, edx                   ; b = c
+    loop L1
+    call Crlf
+Quit:
+    exit
+main ENDP
+END main
+
+---- E2 ---- count vowels + convert string to UPPERCASE
+INCLUDE Irvine32.inc
+.data
+    buf BYTE 101 DUP(0)
+    msg BYTE "Enter string: ", 0
+    vM  BYTE "Vowels = ", 0
+    uM  BYTE "Uppercase: ", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    mov edx, OFFSET buf
+    mov ecx, SIZEOF buf
+    call ReadString
+    mov ecx, eax
+    mov esi, 0
+    mov ebx, 0                     ; vowel count
+    jecxz Show
+L1: mov al, buf[esi]
+    or al, 20h                     ; lowercase bana ke check
+    cmp al, 'a'
+    je IsV
+    cmp al, 'e'
+    je IsV
+    cmp al, 'i'
+    je IsV
+    cmp al, 'o'
+    je IsV
+    cmp al, 'u'
+    jne NotV
+IsV:
+    inc ebx
+NotV:
+    mov al, buf[esi]               ; uppercase conversion
+    cmp al, 'a'
+    jb NoUp
+    cmp al, 'z'
+    ja NoUp
+    and al, 11011111b              ; bit 5 clear = uppercase
+    mov buf[esi], al
+NoUp:
+    inc esi
+    loop L1
+Show:
+    mov edx, OFFSET vM
+    call WriteString
+    mov eax, ebx
+    call WriteDec
+    call Crlf
+    mov edx, OFFSET uM
+    call WriteString
+    mov edx, OFFSET buf
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- E3 ---- string palindrome using stack
+INCLUDE Irvine32.inc
+.data
+    buf BYTE 101 DUP(0)
+    len DWORD ?
+    msg BYTE "Enter string: ", 0
+    yes BYTE "Palindrome", 0
+    no  BYTE "Not palindrome", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    mov edx, OFFSET buf
+    mov ecx, SIZEOF buf
+    call ReadString
+    mov len, eax
+    mov ecx, eax
+    jecxz IsPal
+    mov esi, 0
+Pu: movzx eax, buf[esi]
+    push eax
+    inc esi
+    loop Pu
+    mov ecx, len
+    mov esi, 0
+    mov ebx, 1                     ; flag
+Po: pop eax                        ; reverse order me milega
+    cmp al, buf[esi]
+    je Same
+    mov ebx, 0                     ; mismatch (pop continue taake stack balance rahe)
+Same:
+    inc esi
+    loop Po
+    cmp ebx, 1
+    jne NotPal
+IsPal:
+    mov edx, OFFSET yes
+    jmp Show
+NotPal:
+    mov edx, OFFSET no
+Show:
+    call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- E4 ---- binary search (stack params), returns index or -1
+INCLUDE Irvine32.inc
+.data
+    arr SDWORD 2, 5, 8, 12, 16, 23, 38, 56, 72, 91
+    msg BYTE "Enter key: ", 0
+    fM  BYTE "Found at index ", 0
+    nM  BYTE "Not found", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    push OFFSET arr
+    push LENGTHOF arr
+    push eax
+    call BinarySearch
+    cmp eax, -1
+    je NF
+    mov edx, OFFSET fM
+    call WriteString
+    call WriteDec
+    jmp Q
+NF: mov edx, OFFSET nM
+    call WriteString
+Q:  call Crlf
+    exit
+main ENDP
+
+BinarySearch PROC                  ; [ebp+16]=arr [ebp+12]=count [ebp+8]=key
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp+16]
+    mov ebx, 0                     ; first
+    mov ecx, [ebp+12]
+    dec ecx                        ; last
+L1: cmp ebx, ecx
+    jg NotF
+    mov edi, ebx
+    add edi, ecx
+    shr edi, 1                     ; mid
+    mov eax, [esi+edi*4]
+    cmp eax, [ebp+8]
+    je Fnd
+    jl GoRight
+    mov ecx, edi
+    dec ecx                        ; last = mid - 1
+    jmp L1
+GoRight:
+    mov ebx, edi
+    inc ebx                        ; first = mid + 1
+    jmp L1
+Fnd:
+    mov eax, edi
+    jmp Done
+NotF:
+    mov eax, -1
+Done:
+    pop ebp
+    ret 12
+BinarySearch ENDP
+END main
+
+---- E5 ---- count 1-bits + even/odd parity
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Enter number: ", 0
+    m1  BYTE "Number of 1 bits = ", 0
+    ev  BYTE "Even parity", 0
+    od  BYTE "Odd parity", 0
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    call WriteBin
+    call Crlf
+    mov ebx, 0
+    mov ecx, 32
+L1: shr eax, 1                     ; bit -> CF
+    adc ebx, 0                     ; ebx += CF
+    loop L1
+    mov edx, OFFSET m1
+    call WriteString
+    mov eax, ebx
+    call WriteDec
+    call Crlf
+    test ebx, 1
+    jnz Odd
+    mov edx, OFFSET ev
+    jmp Sh
+Odd:
+    mov edx, OFFSET od
+Sh: call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+---- E6 ---- sum, average, positive/negative count (procedures)
+INCLUDE Irvine32.inc
+N = 5
+.data
+    arr SDWORD N DUP(?)
+    msg BYTE "Enter number: ", 0
+    sM  BYTE "Sum = ", 0
+    aM  BYTE "Average = ", 0
+    pM  BYTE "Positive = ", 0
+    nM  BYTE "Negative = ", 0
+.code
+main PROC
+    mov esi, 0
+    mov ecx, N
+In1:
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadInt
+    mov arr[esi*4], eax
+    inc esi
+    loop In1
+    call SumAvg
+    call CountPN
+    exit
+main ENDP
+
+SumAvg PROC
+    mov eax, 0
+    mov esi, 0
+    mov ecx, N
+L1: add eax, arr[esi*4]
+    inc esi
+    loop L1
+    mov edx, OFFSET sM
+    push eax
+    call WriteString
+    pop eax
+    call WriteInt
+    call Crlf
+    cdq
+    mov ebx, N
+    idiv ebx                       ; EAX = average
+    mov edx, OFFSET aM
+    push eax
+    call WriteString
+    pop eax
+    call WriteInt
+    call Crlf
+    ret
+SumAvg ENDP
+
+CountPN PROC
+    mov ebx, 0                     ; positive
+    mov edi, 0                     ; negative
+    mov esi, 0
+    mov ecx, N
+L1: cmp arr[esi*4], 0
+    jg Pos
+    jl Neg
+    jmp Nx                         ; zero
+Pos:inc ebx
+    jmp Nx
+Neg:inc edi
+Nx: inc esi
+    loop L1
+    mov edx, OFFSET pM
+    call WriteString
+    mov eax, ebx
+    call WriteDec
+    call Crlf
+    mov edx, OFFSET nM
+    call WriteString
+    mov eax, edi
+    call WriteDec
+    call Crlf
+    ret
+CountPN ENDP
+END main
+
+---- E7 ---- 2D array row sums (row-major)
+INCLUDE Irvine32.inc
+ROWS = 3
+COLS = 4
+.data
+    table DWORD 1, 2, 3, 4
+          DWORD 5, 6, 7, 8
+          DWORD 9, 10, 11, 12
+    RowSize = COLS * TYPE table    ; 16 bytes
+    msg BYTE "Row sum = ", 0
+.code
+main PROC
+    mov ebx, 0                     ; row offset
+    mov edi, ROWS
+RowL:
+    mov esi, 0                     ; col
+    mov eax, 0
+    mov ecx, COLS
+ColL:
+    add eax, table[ebx + esi*TYPE table]
+    inc esi
+    loop ColL
+    mov edx, OFFSET msg
+    push eax
+    call WriteString
+    pop eax
+    call WriteDec                  ; 10, 26, 42
+    call Crlf
+    add ebx, RowSize               ; next row
+    dec edi
+    jnz RowL
+    exit
+main ENDP
+END main
+
+---- E8 ---- menu calculator (switch-case + do-while)
+INCLUDE Irvine32.inc
+.data
+    menu BYTE "1.Add 2.Sub 3.Mul 4.Div 5.Exit  Choice: ", 0
+    m1 BYTE "Enter a: ", 0
+    m2 BYTE "Enter b: ", 0
+    rM BYTE "Result = ", 0
+    dz BYTE "Division by zero!", 0
+    a  SDWORD ?
+    b  SDWORD ?
+.code
+main PROC
+DoLoop:
+    mov edx, OFFSET menu
+    call WriteString
+    call ReadInt
+    cmp eax, 5
+    je Quit
+    mov ebx, eax                   ; choice
+    mov edx, OFFSET m1
+    call WriteString
+    call ReadInt
+    mov a, eax
+    mov edx, OFFSET m2
+    call WriteString
+    call ReadInt
+    mov b, eax
+    mov eax, a
+    cmp ebx, 1
+    je CAdd
+    cmp ebx, 2
+    je CSub
+    cmp ebx, 3
+    je CMul
+    cmp ebx, 4
+    je CDiv
+    jmp DoLoop                     ; default
+CAdd: add eax, b
+    jmp Show
+CSub: sub eax, b
+    jmp Show
+CMul: imul eax, b
+    jmp Show
+CDiv: cmp b, 0
+    je DivZ
+    cdq
+    idiv b
+    jmp Show
+DivZ:
+    mov edx, OFFSET dz
+    call WriteString
+    call Crlf
+    jmp DoLoop
+Show:
+    mov edx, OFFSET rM
+    call WriteString
+    call WriteInt
+    call Crlf
+    jmp DoLoop                     ; while(choice != 5)
+Quit:
+    exit
+main ENDP
+END main
+
+---- E9 ---- reverse a number + check palindrome number
+INCLUDE Irvine32.inc
+.data
+    msg BYTE "Enter number: ", 0
+    rM  BYTE "Reverse = ", 0
+    yes BYTE "Palindrome number", 0
+    no  BYTE "Not palindrome number", 0
+    num DWORD ?
+.code
+main PROC
+    mov edx, OFFSET msg
+    call WriteString
+    call ReadDec
+    mov num, eax
+    mov ebx, 0                     ; rev
+    mov ecx, 10
+L1: cmp eax, 0
+    je Done
+    xor edx, edx
+    div ecx                        ; EAX = n/10, EDX = last digit
+    push eax
+    push edx                       ; digit save (mul EDX badal deta hai)
+    mov eax, ebx
+    mul ecx                        ; rev*10
+    pop edx
+    add eax, edx                   ; rev = rev*10 + digit
+    mov ebx, eax
+    pop eax
+    jmp L1
+Done:
+    mov edx, OFFSET rM
+    call WriteString
+    mov eax, ebx
+    call WriteDec
+    call Crlf
+    cmp ebx, num
+    jne NP
+    mov edx, OFFSET yes
+    jmp Sh
+NP: mov edx, OFFSET no
+Sh: call WriteString
+    call Crlf
+    exit
+main ENDP
+END main
+
+=====================================================================
+ VIVA QUICK ANSWERS
+=====================================================================
+- LOOP: ECX-- phir ECX!=0 to jump. ECX=0 se start = 2^32 times (JECXZ lagao).
+- Nested loop: outer ECX ko push/pop karo.
+- PUSH 8-bit allowed nahi. Stack grows down. Har PUSH ka POP.
+- RET n = stdcall cleanup (callee), ADD ESP,n after call = cdecl (caller).
+- [ebp+4] = return address, [ebp+8] = last pushed param.
+- ENTER n,0 = push ebp / mov ebp,esp / sub esp,n ; LEAVE = mov esp,ebp / pop ebp
+- USES reg list = auto push/pop. PROTO = prototype for INVOKE. ADDR = address in INVOKE.
+- CMP = SUB without storing. TEST = AND without storing.
+- AND clears bits (mask), OR sets, XOR toggles (xor eax,eax = 0), NOT inverts.
+- Lower->Upper: AND AL,0DFh ; Upper->Lower: OR AL,20h ; digit char->num: SUB AL,'0'
+- MUL 8-bit: AX = AL*src ; 16: DX:AX ; 32: EDX:EAX. CF=OF=1 agar upper half non-zero.
+- DIV overflow -> program crash (quotient register me fit na ho / divisor 0).
+- CBW AL->AX, CWD AX->DX:AX, CDQ EAX->EDX:EAX (sign extend).
+- SCASB repne: ZF=1 mila, EDI match ke ek aage. CMPSB repe: ZF=1 = poora same.
+- Direction flag: CLD forward (ESI/EDI ++), STD backward.
+- Little endian: lowest byte lowest address pe (12345678h -> 78 56 34 12).
